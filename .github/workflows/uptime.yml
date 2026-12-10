@@ -19,7 +19,7 @@ jobs:
       - name: Site and API answer
         run: |
           check() {
-            site=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 https://maisondlala.com/fr || true)
+            site=$(curl -sL -o /dev/null -w '%{http_code}' --max-time 20 https://maisondlala.com/ || true)
             api=$(curl -s --max-time 20 https://api.maisondlala.com/dlala_auction/health/ready || true)
             echo "site=$site api=$(printf '%s' "$api" | head -c 80)"
             [ "$site" = 200 ] && printf '%s' "$api" | grep -q '"ready":true'
