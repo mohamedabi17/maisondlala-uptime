@@ -1,0 +1,46 @@
+# Checks maisondlala.com every 10 minutes from GitHub's servers. A failed run means the site or its API
+# did not answer correctly three times in a row (about one minute apart): GitHub then emails the account
+# that owns this repository (Settings → Notifications → Actions: "failed workflows only", on by default).
+name: uptime
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+    - cron: '7 3 1 * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: uptime, cancel-in-progress: false }
+jobs:
+  check:
+    if: github.event.schedule != '7 3 1 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Site and API answer
+        run: |
+          check() {
+            site=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 https://maisondlala.com/fr || true)
+            api=$(curl -s --max-time 20 https://api.maisondlala.com/dlala_auction/health/ready || true)
+            echo "site=$site api=$(printf '%s' "$api" | head -c 80)"
+            [ "$site" = 200 ] && printf '%s' "$api" | grep -q '"ready":true'
+          }
+          for i in 1 2 3; do
+            if check; then echo "UP"; exit 0; fi
+            [ $i -lt 3 ] && sleep 30
+          done
+          echo "::error::maisondlala.com or its API is DOWN (3 failed checks)"
+          exit 1
+  # GitHub stops scheduled workflows in a repository with no activity for 60 days: one small commit
+  # on the 1st of each month (03:07 UTC) keeps this check running.
+  keepalive:
+    if: github.event.schedule == '7 3 1 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Monthly keepalive commit
+        run: |
+          date -u +%F > last-keepalive.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add last-keepalive.txt && git commit -m "keepalive $(date -u +%F)" && git push

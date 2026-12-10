@@ -1,0 +1,9 @@
+# maisondlala-uptime
+
+Every 10 minutes, GitHub checks two things:
+- https://maisondlala.com/fr answers with status 200;
+- https://api.maisondlala.com/dlala_auction/health/ready answers `"ready":true`.
+
+**When it alerts:** after three failed tries, about one minute apart. The run then fails, and GitHub emails the owner of this repository.
+
+**What it doesn't do:** it holds no secret and changes nothing on the site.
