@@ -1,0 +1,32 @@
+# Once a day (08:00 Paris), checks that what the business needs is open on maisondlala.com. A failed run means
+# something closed without anyone noticing; GitHub then emails the owner of this repository.
+#   - a member can open a timed sale in France (an active sale framework covers it; else /sell says « not open yet »)
+#   - prepaid labels are offered with priced carriers (CARRIER_LABELS on, Boxtal keys, rate card)
+#   - the terms in force answer with a version
+name: business-daily
+on:
+  schedule:
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Sales, labels and terms are open
+        run: |
+          API=https://api.maisondlala.com/dlala_auction
+          fail=0
+          so=$(curl -s --max-time 20 $API/sale-authorization/status || true)
+          echo "sale openings: $so"
+          echo "$so" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if "FR" in d.get("markets",[]) and d.get("member",{}).get("timed") is True else 1)' \
+            || { echo "::error::Members cannot open a sale in France: /sell shows « New sales are not open yet » (no active framework, or the API cannot read them)"; fail=1; }
+          of=$(curl -s --max-time 20 $API/carriers/offers || true)
+          echo "carrier offers: $(echo "$of" | head -c 200)"
+          echo "$of" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("open") is True and d.get("carriers") and d.get("version",0)>0 else 1)' \
+            || { echo "::error::Prepaid labels are not offered (labels off, Boxtal keys, or rate card)"; fail=1; }
+          tv=$(curl -s --max-time 20 $API/terms || true)
+          echo "terms: $tv"
+          echo "$tv" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("version") else 1)' \
+            || { echo "::error::The terms in force do not answer"; fail=1; }
+          exit $fail
